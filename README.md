@@ -60,6 +60,29 @@ if __name__ == "__main__":
     v.run()
 ```
 
+### Momentum Human Rig (MHR)
+
+Extract `assets/mhr_model.pt` from `assets.zip` in the [MHR model release](https://github.com/facebookresearch/MHR/releases/tag/v1.2.2).
+The LOD 1 TorchScript model includes the mesh, skeleton, and pose correctives.
+
+```python
+import torch
+
+from aitviewer.renderables.mhr import MHRSequence
+from aitviewer.viewer import Viewer
+
+model = torch.jit.load("mhr_model.pt", map_location="cpu").eval()
+viewer = Viewer()
+body = MHRSequence(model, name="MHR", show_skeleton=True, color=(0.4, 0.7, 0.6, 0.35))
+viewer.scene.add(body)
+viewer.scene.select(body)
+viewer.run()
+```
+
+Select the MHR node to change a named pose channel or identity coefficient for the current frame.
+For playback, pass `model_parameters` (204 channels), `identity_coeffs` (45), and optionally
+`face_expr_coeffs` (72). Each accepts one vector or a frame-by-channel array. Omitted values default to zero.
+
 ## Projects using the aitviewer
 A sampling of projects using the aitviewer. Let us know if you want to be added to this list!
 - Fan et al., [HOLD: Category-agnostic 3D Reconstruction of Interacting Hands and Objects from Video](https://github.com/zc-alexfan/hold), CVPR 2024

@@ -2,6 +2,8 @@
 import os
 
 import numpy as np
+import pytest
+import torch
 import trimesh
 from utils import RESOURCE_DIR, reference, requires_smpl, viewer
 
@@ -9,11 +11,41 @@ from aitviewer.configuration import CONFIG as C
 from aitviewer.models.smpl import SMPLLayer
 from aitviewer.renderables.lines import Lines
 from aitviewer.renderables.meshes import Meshes
+from aitviewer.renderables.mhr import MHRSequence
 from aitviewer.renderables.rigid_bodies import RigidBodies
 from aitviewer.renderables.smpl import SMPLSequence
 from aitviewer.renderables.spheres import Spheres
 from aitviewer.utils.so3 import aa2rot_numpy as aa2rot
 from aitviewer.viewer import Viewer
+
+
+@pytest.mark.skipif(not os.getenv("AITVIEWER_MHR_MODEL"), reason="Set AITVIEWER_MHR_MODEL to the released mhr_model.pt")
+def test_mhr_pose_and_identity():
+    model = torch.jit.load(os.environ["AITVIEWER_MHR_MODEL"], map_location="cpu").eval()
+    pose = torch.zeros(2, 204)
+    shape = torch.zeros(45)
+    expressions = torch.zeros(2, 72)
+    expressions[1, 0] = 0.5
+    body = MHRSequence(model, pose, shape, expressions, show_skeleton=True)
+    neutral = body.mesh_seq.current_vertices.copy()
+    body.current_frame_id = 1
+    elbow = body.pose_names.index("l_elbow_bend")
+    body.model_parameters[1, elbow] = 0.4
+    body.identity_coeffs[1, 0] = 1.0
+    body.redraw(current_frame_only=True)
+
+    pose[1, elbow] = 0.4
+    shapes = shape.repeat(2, 1)
+    shapes[1, 0] = 1.0
+    with torch.no_grad():
+        vertices, states = model(shapes, pose, expressions)
+    np.testing.assert_allclose(body.mesh_seq.vertices, vertices.numpy() * 0.01, atol=1e-5)
+    np.testing.assert_allclose(body.skeleton_seq.joint_positions, states[..., :3].numpy() * 0.01, atol=1e-5)
+    np.testing.assert_array_equal(body.mesh_seq.vertices[0], neutral)
+    np.testing.assert_array_equal(body.mesh_seq.faces, model.character_torch.mesh.faces.numpy())
+    assert body.identity_coeffs[0, 0] == 0
+    with pytest.raises(ValueError, match="number of frames"):
+        MHRSequence(model, pose, torch.zeros(3, 45))
 
 
 @reference()
