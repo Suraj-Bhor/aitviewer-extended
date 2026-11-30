@@ -60,6 +60,27 @@ if __name__ == "__main__":
     v.run()
 ```
 
+### SOMA-X
+
+Install [SOMA-X](https://github.com/NVlabs/SOMA-X) and its matching body assets. The viewer adapter uses the public body rig API from version 0.3.5.
+
+```python
+from soma import SOMALayer
+
+from aitviewer.renderables.soma import SOMASequence
+from aitviewer.viewer import Viewer
+
+layer = SOMALayer(data_root="/path/to/assets", identity_model_type="soma", device="cpu", mode="dense").eval()
+body = SOMASequence(layer, name="SOMA", show_skeleton=True, color=(0.4, 0.6, 0.9, 0.3))
+viewer = Viewer()
+viewer.scene.add(body)
+viewer.scene.select(body)
+viewer.run()
+```
+
+Select the SOMA node to edit a joint's rotation vector or a shape coefficient for the current frame.
+For animation, pass `poses` of shape `(frames, 77, 3)` in radians, `identity_coeffs` of shape `(frames, K)`, and optional `transl` of shape `(frames, 3)` in the layer's output unit. Single frames broadcast across the sequence.
+
 ## Projects using the aitviewer
 A sampling of projects using the aitviewer. Let us know if you want to be added to this list!
 - Fan et al., [HOLD: Category-agnostic 3D Reconstruction of Interacting Hands and Objects from Video](https://github.com/zc-alexfan/hold), CVPR 2024

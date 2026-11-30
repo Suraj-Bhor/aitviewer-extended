@@ -2,6 +2,8 @@
 import os
 
 import numpy as np
+import pytest
+import torch
 import trimesh
 from utils import RESOURCE_DIR, reference, requires_smpl, viewer
 
@@ -11,9 +13,44 @@ from aitviewer.renderables.lines import Lines
 from aitviewer.renderables.meshes import Meshes
 from aitviewer.renderables.rigid_bodies import RigidBodies
 from aitviewer.renderables.smpl import SMPLSequence
+from aitviewer.renderables.soma import SOMASequence
 from aitviewer.renderables.spheres import Spheres
 from aitviewer.utils.so3 import aa2rot_numpy as aa2rot
 from aitviewer.viewer import Viewer
+
+
+@pytest.mark.skipif("AITVIEWER_SOMA_ASSETS" not in os.environ, reason="SOMA-X body assets required")
+def test_soma_pose_and_identity():
+    from soma import SOMALayer, Unit
+
+    layer = SOMALayer(
+        data_root=os.environ["AITVIEWER_SOMA_ASSETS"],
+        identity_model_type="soma",
+        device="cpu",
+        mode="dense",
+        output_unit=Unit.CENTIMETERS,
+    ).eval()
+    poses = torch.zeros(2, len(layer.public_joint_names) - 1, 3)
+    transl = torch.tensor([[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]])
+    body = SOMASequence(layer, poses, transl=transl, show_skeleton=True)
+    neutral = body.mesh_seq.current_vertices.copy()
+    body.current_frame_id = 1
+    body.poses[1, body.pose_names.index("LeftForeArm"), 2] = 0.5
+    body.identity_coeffs[1, 0] = 1
+    body.redraw(current_frame_only=True)
+    np.testing.assert_array_equal(body.mesh_seq.vertices[0], neutral)
+    with torch.no_grad():
+        expected = layer(torch.from_numpy(body.poses), torch.from_numpy(body.identity_coeffs), transl=transl)
+    for redraw in (False, True):
+        if redraw:
+            body.redraw()
+        np.testing.assert_allclose(body.mesh_seq.vertices, expected["vertices"].numpy() * 0.01, atol=1e-5)
+        np.testing.assert_allclose(
+            body.skeleton_seq.joint_positions, expected["transforms"][..., :3, 3].numpy() * 0.01, atol=1e-5
+        )
+    np.testing.assert_array_equal(body.skeleton_seq.joint_connections[:, 0], layer.output_joint_parent_ids.numpy())
+    with pytest.raises(ValueError, match="sequence length"):
+        SOMASequence(layer, poses, transl=np.zeros((3, 3)))
 
 
 @reference()
